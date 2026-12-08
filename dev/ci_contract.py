@@ -61,15 +61,17 @@ import sys
 from pathlib import Path
 from typing import cast, override
 
-#: The one `just` version the whole fleet installs. See rule 3 above.
-JUST_VERSION = "1.59.0"
+#: The one `just` version the whole fleet installs. See rule 3 above. Moving it
+#: needs `unzip` on the self-hosted Windows runner first: install-action only
+#: skips extraction for a version its shared home already holds.
+JUST_VERSION = "1.38.0"
 
 #: The one action, pinned by commit. taiki-e/install-action fetches the
 #: upstream release for every runner OS, which is what retires the bespoke
 #: Windows paths (a hand-rolled pwsh download, and an unpinned `scoop install`).
 #: The commit is the one the action's `just` tag points at; a `# v2` comment
 #: beside it would name a tag this commit is not on.
-JUST_ACTION_SHA = "e19b5ac4618cf5678306ccf48bacec7b88322849"
+JUST_ACTION_SHA = "6012bba2f8e3e666a2b212f8823c06831704ce92"
 JUST_INSTALL_USES = f"taiki-e/install-action@{JUST_ACTION_SHA}"
 JUST_INSTALL_TOOL = f"just@{JUST_VERSION}"
 
