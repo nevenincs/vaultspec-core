@@ -33,6 +33,7 @@ from typing import Any, cast
 import pytest
 import yaml
 
+from dev.ci_contract import JUST_INSTALL_TOOL
 from dev.guards.test_runner_containment import SAME_REPOSITORY, TRUSTED_AUTHOR
 from dev.runner import Cmd, Ref
 from dev.toolchain import find_verb
@@ -451,9 +452,9 @@ def test_each_tier_keeps_its_recipes_and_one_provisioning_cycle() -> None:
             for step in _uses(jobs[job_id], "taiki-e/install-action@")
         }
 
-    assert tools(LINT_JOB) == {"taplo-cli", "just@1.38.0"}
-    assert tools(LINUX_JOB) == {"lychee", "just@1.38.0"}
-    assert tools(WINDOWS_JOB) == {"just@1.38.0"}
+    assert tools(LINT_JOB) == {"taplo-cli", JUST_INSTALL_TOOL}
+    assert tools(LINUX_JOB) == {"lychee", JUST_INSTALL_TOOL}
+    assert tools(WINDOWS_JOB) == {JUST_INSTALL_TOOL}
     assert jobs[WINDOWS_JOB].get("env", {}).get("PYTEST_XDIST_AUTO_NUM_WORKERS") == "4"
 
 

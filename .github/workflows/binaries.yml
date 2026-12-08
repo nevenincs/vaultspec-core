@@ -49,13 +49,13 @@ jobs:
       CI_EXEC_BUDGET_MINUTES: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
           prune-cache: false
@@ -84,7 +84,7 @@ jobs:
           echo "wheel ${expected} matches ${TAG}"
 
       - name: Upload the wheel
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: project-wheel
           path: dist/
@@ -175,18 +175,18 @@ jobs:
       CI_EXEC_BUDGET_MINUTES: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: ${{ matrix.target }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
           prune-cache: false
@@ -195,15 +195,15 @@ jobs:
         run: uv python install 3.13
 
       - name: Download the wheel the binaries carry
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: project-wheel
           path: dist
 
       - name: Set up just
-        uses: taiki-e/install-action@6012bba2f8e3e666a2b212f8823c06831704ce92 # just
+        uses: taiki-e/install-action@e19b5ac4618cf5678306ccf48bacec7b88322849 # just
         with:
-          tool: just@1.38.0
+          tool: just@1.59.0
 
       # The recipe, with the wheel it must bake in. The `exactly one wheel`
       # guard that used to be `wheels=(dist/*.whl)` here now lives in
@@ -230,7 +230,7 @@ jobs:
       # extracted and run cannot reach a release by any path that skips a step.
       # `binaries-*` means "proved offline", not "compiled".
       - name: Upload binaries
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unverified-${{ matrix.name }}
           path: dist-bundles/
@@ -355,7 +355,7 @@ jobs:
         run: rm -rf offline-verified offline-check.sh dist-bin
 
       - name: Download the built artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unverified-${{ matrix.name }}
           path: dist-bin
@@ -619,7 +619,7 @@ jobs:
       # ONLY reached when every step above passed, because nothing here is
       # `if: always()`. This rename is the gate's whole enforcement mechanism.
       - name: Publish the verified artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ matrix.name }}
           path: dist-bin/
@@ -746,7 +746,7 @@ jobs:
         run: rm -rf dist-bin
 
       - name: Download binaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: binaries-*
           path: dist-bin/
@@ -864,13 +864,13 @@ jobs:
       # expected targets from this file. No credentials: this job attaches
       # assets with the automatic token and pushes nothing anywhere.
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: main
 
       - name: Download binaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: binaries-*
           path: dist-bin/
@@ -1177,7 +1177,7 @@ jobs:
       # sparse: actions/checkout leaves `core.sparseCheckout=true` behind in
       # the runner's shared workspace, and every later job there would then
       # check out `.github/` alone.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 1
