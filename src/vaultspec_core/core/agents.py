@@ -540,9 +540,13 @@ def _strip_agent_tables_in_segment(lines: list[str], names: set[str]) -> list[st
 
     Walks *lines* honouring TOML multiline-string state so a ``[`` inside a
     prompt body is never mistaken for a table boundary. A matched table is
-    removed from its header through the line before the next real table header
-    (or end of segment), including any intervening blank lines.
+    removed from its header through the line before the next real table header,
+    managed-block tag, or end of segment, including any intervening blank lines.
+    A tag line bounds the table because it belongs to the block around it: a
+    table that ran on through one would take another block's tags with it.
     """
+    from .tags import is_tag_line
+
     out: list[str] = []
     state: str | None = None
     index = 0
@@ -553,7 +557,9 @@ def _strip_agent_tables_in_segment(lines: list[str], names: set[str]) -> list[st
             index += 1
             while index < total:
                 inner = lines[index]
-                if state is None and _TOML_TABLE_HEADER_RE.match(inner):
+                if state is None and (
+                    _TOML_TABLE_HEADER_RE.match(inner) or is_tag_line(inner)
+                ):
                     break
                 state = _advance_multiline_state(inner, state)
                 index += 1
@@ -565,6 +571,7 @@ def _strip_agent_tables_in_segment(lines: list[str], names: set[str]) -> list[st
                 if state is None and (
                     _TOML_TABLE_HEADER_RE.match(inner)
                     or _TOML_KEY_ASSIGNMENT_RE.match(inner)
+                    or is_tag_line(inner)
                 ):
                     break
                 state = _advance_multiline_state(inner, state)
@@ -599,7 +606,8 @@ def codex_managed_agent_names(content: str) -> set[str]:
 def sanitize_legacy_codex_agents(content: str, names: set[str]) -> str:
     """Strip stale duplicate agent tables that collide with the managed block.
 
-    Removes the legacy sentinel block wholesale, then removes any
+    Removes the legacy sentinel block wholesale and any closing tag left
+    without its opening tag, then removes any
     ``[agents.<name>]`` table for a name in *names* that lives outside the
     managed ``<vaultspec type="agents">`` block. The managed block itself is
     preserved verbatim so the subsequent upsert owns the canonical copy.
@@ -608,7 +616,9 @@ def sanitize_legacy_codex_agents(content: str, names: set[str]) -> str:
     if not content:
         return content
 
-    sanitized = _strip_legacy_sentinel_block(content)
+    from .tags import strip_orphan_closers
+
+    sanitized = strip_orphan_closers(_strip_legacy_sentinel_block(content))
     if names:
         from .tags import TagError, find_blocks
 

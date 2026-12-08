@@ -378,6 +378,75 @@ class TestSyncAgents:
         # The stale rewrite is reported as work done, not skipped unchanged.
         assert result.per_tool[Tool.CODEX.value].updated == 1
 
+    @staticmethod
+    def _unopened_agents_with_mcps_block() -> str:
+        # The agents block has lost its opening marker but kept its closer, and
+        # another managed block follows it: the shape a hand edit leaves.
+        return (
+            "[agents.vaultspec-worker]\n"
+            'description = "old"\n'
+            "prompt = '''\nold\n'''\n"
+            "# </vaultspec>\n"
+            "\n"
+            '# <vaultspec type="mcps">\n'
+            '[mcp_servers."vaultspec-core"]\n'
+            'command = "uv"\n'
+            "# </vaultspec>\n"
+        )
+
+    def test_codex_agents_strip_stops_at_another_managed_block(
+        self, synthetic_project: Path
+    ) -> None:
+        from vaultspec_core.core.tags import find_blocks
+
+        agents_dir = synthetic_project / ".vaultspec" / "agents"
+        agents_dir.mkdir(parents=True, exist_ok=True)
+        (agents_dir / "vaultspec-worker.md").write_text(
+            "---\ndescription: worker\n---\n\n# Worker\n\nDo work.",
+            encoding="utf-8",
+        )
+        codex_cfg = synthetic_project / ".codex" / "config.toml"
+        codex_cfg.parent.mkdir(parents=True, exist_ok=True)
+        codex_cfg.write_text(self._unopened_agents_with_mcps_block(), encoding="utf-8")
+
+        agents_sync()
+
+        content = codex_cfg.read_text(encoding="utf-8")
+        blocks = {block.block_type: block for block in find_blocks(content)}
+        assert set(blocks) == {"agents", "mcps"}
+        lines = content.splitlines()
+        mcps = blocks["mcps"]
+        assert lines[mcps.content_start - 1 : mcps.content_end] == [
+            '[mcp_servers."vaultspec-core"]',
+            'command = "uv"',
+        ]
+        # Every closing marker ends a parsed block: none is left orphaned.
+        closers = [line for line in lines if line.strip() == "# </vaultspec>"]
+        assert len(closers) == len(blocks)
+        headers = self._agent_headers(content)
+        assert len(headers) == len(set(headers)), f"duplicate tables: {headers}"
+        assert headers.count('[agents."vaultspec-worker"]') == 1
+
+    def test_codex_agents_repair_of_unopened_block_is_idempotent(
+        self, synthetic_project: Path
+    ) -> None:
+        agents_dir = synthetic_project / ".vaultspec" / "agents"
+        agents_dir.mkdir(parents=True, exist_ok=True)
+        (agents_dir / "vaultspec-worker.md").write_text(
+            "---\ndescription: worker\n---\n\n# Worker\n\nDo work.",
+            encoding="utf-8",
+        )
+        codex_cfg = synthetic_project / ".codex" / "config.toml"
+        codex_cfg.parent.mkdir(parents=True, exist_ok=True)
+        codex_cfg.write_text(self._unopened_agents_with_mcps_block(), encoding="utf-8")
+        agents_sync()
+        repaired = codex_cfg.read_text(encoding="utf-8")
+
+        result = agents_sync()
+
+        assert codex_cfg.read_text(encoding="utf-8") == repaired
+        assert result.per_tool[Tool.CODEX.value].updated == 0
+
     def test_codex_agents_sync_is_idempotent(self, synthetic_project: Path) -> None:
         agents_dir = synthetic_project / ".vaultspec" / "agents"
         agents_dir.mkdir(parents=True, exist_ok=True)

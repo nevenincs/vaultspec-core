@@ -151,6 +151,59 @@ def find_blocks(content: str) -> list[TagBlock]:
     return blocks
 
 
+def is_tag_line(line: str) -> bool:
+    """Return ``True`` if *line* is an opening or closing ``<vaultspec>`` tag.
+
+    Args:
+        line: One physical line, with or without surrounding whitespace.
+
+    Returns:
+        ``True`` for a tag line in either the plain or the comment form.
+    """
+    stripped = line.strip()
+    return bool(_OPEN_RE.match(stripped) or _CLOSE_RE.match(stripped))
+
+
+def strip_orphan_closers(content: str) -> str:
+    """Remove closing tags that end no block, leaving everything else intact.
+
+    :func:`find_blocks` tolerates an orphaned closing tag, but the line is
+    still vaultspec syntax with nothing to delimit: it is what remains once a
+    block's opening tag has been lost. Removing it restores a file the parser
+    and every writer agree on. Tags inside fenced code blocks are left alone,
+    as :func:`find_blocks` leaves them.
+
+    Args:
+        content: Full file content.
+
+    Returns:
+        *content* without orphaned closing tags, unchanged when there are none.
+    """
+    from ..vaultcore.markdown import line_roles
+
+    lines = content.splitlines()
+    kept: list[str] = []
+    is_open = False
+    removed = False
+    for line, role in zip(lines, line_roles(lines), strict=True):
+        if not role.fenced:
+            stripped = line.strip()
+            if _OPEN_RE.match(stripped):
+                is_open = True
+            elif _CLOSE_RE.match(stripped):
+                if not is_open:
+                    removed = True
+                    continue
+                is_open = False
+        kept.append(line)
+    if not removed:
+        return content
+    result = "\n".join(kept)
+    if content.endswith("\n"):
+        result += "\n"
+    return result
+
+
 def has_block(content: str, block_type: str) -> bool:
     """Return ``True`` if *content* contains a managed block of *block_type*.
 
