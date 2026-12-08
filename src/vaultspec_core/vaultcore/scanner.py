@@ -17,7 +17,7 @@ import os
 import pathlib
 from typing import TYPE_CHECKING, cast
 
-from ..core.corpus_io import corpus_path_info, is_corpus_path
+from ..core.corpus_io import corpus_read_scope, is_corpus_path, verified_child_info
 from ..core.document_io import read_document_text
 from .exclusions import EXCLUDED_VAULT_DIR_NAMES
 from .models import DocType
@@ -66,6 +66,11 @@ def scan_vault(
     :func:`vaultspec_core.migrations.warn_if_pending`, once per workspace
     per process.
 
+    The walk runs inside one :func:`corpus_read_scope`, so the workspace
+    configuration is resolved once per scan rather than once per entry. The
+    scope closes before the first path is yielded: a pin held across yields
+    would leak into the consumer's code between items.
+
     Args:
         root_dir: Project root that contains the docs directory.
         file_info: Optional destination for the validated discovery metadata,
@@ -74,12 +79,33 @@ def scan_vault(
     Yields:
         Absolute paths to each ``.md`` file found.
     """
-    from ..config import get_config
-    from ..config.workspace import validate_managed_directory, validate_managed_roots
+    from ..config.workspace import validate_managed_roots
     from ..migrations import warn_if_pending
 
     validate_managed_roots(root_dir)
     warn_if_pending(root_dir)
+
+    with corpus_read_scope(root_dir):
+        paths = _walk_corpus(root_dir, file_info)
+    if paths is None:
+        return
+
+    # Sorted rather than left in walk order. Neither rglob nor os.walk
+    # promises an order, and the two disagree, so the corpus is reported in a
+    # single defined sequence instead of whichever one the filesystem and the
+    # walker happen to produce.
+    paths.sort()
+    logger.info("Scanned vault: found %d markdown files", len(paths))
+    yield from paths
+
+
+def _walk_corpus(
+    root_dir: pathlib.Path,
+    file_info: dict[pathlib.Path, os.stat_result] | None,
+) -> list[pathlib.Path] | None:
+    """Collect every safe ``.md`` path, or ``None`` when there is no corpus."""
+    from ..config import get_config
+    from ..config.workspace import validate_managed_directory
 
     configured_docs = pathlib.Path(get_config().docs_dir)
     docs_dir = root_dir / configured_docs
@@ -90,9 +116,9 @@ def scan_vault(
     validate_managed_directory(anchor, docs_dir)
     if not docs_dir.exists():
         logger.debug("Docs directory does not exist: %s", docs_dir)
-        return
+        return None
     if not is_corpus_path(docs_dir, root_dir, directory=True):
-        return
+        return None
 
     # ``os.walk`` rather than ``Path.rglob``: the excluded subtrees are pruned
     # before they are descended into instead of being walked and then
@@ -100,6 +126,9 @@ def scan_vault(
     # which was 0.66 s of pure Python on a 4,739-document vault. Every graph
     # build runs this, cache hit or miss, so it is on the path of every
     # command. Measured 0.229 s -> 0.058 s for the same file set.
+    # Every directory the walk enters was verified before it: the docs root
+    # above, each subdirectory by the pruning below. A file is therefore
+    # checked against its already-verified parent rather than resolved again.
     paths: list[pathlib.Path] = []
     for dirpath, dirnames, filenames in os.walk(docs_dir):
         # Pruned in place, which is what stops os.walk descending. Archived
@@ -114,20 +143,13 @@ def scan_vault(
             if name.endswith(".md"):
                 path = pathlib.Path(dirpath, name)
                 try:
-                    _, info = corpus_path_info(path, root_dir)
+                    info = verified_child_info(path, root_dir)
                 except OSError:
                     continue
                 paths.append(path)
                 if file_info is not None:
                     file_info[path] = info
-
-    # Sorted rather than left in walk order. Neither rglob nor os.walk
-    # promises an order, and the two disagree, so the corpus is reported in a
-    # single defined sequence instead of whichever one the filesystem and the
-    # walker happen to produce.
-    paths.sort()
-    logger.info("Scanned vault: found %d markdown files", len(paths))
-    yield from paths
+    return paths
 
 
 def list_features(root_dir: pathlib.Path) -> set[str]:
@@ -144,17 +166,18 @@ def list_features(root_dir: pathlib.Path) -> set[str]:
     logger.debug("Extracting features from vault")
     features: set[str] = set()
     skip_count = 0
-    for path in scan_vault(root_dir):
-        try:
-            content = read_document_text(path, root_dir=root_dir)
-            metadata, _ = parse_vault_metadata(content)
-            for tag in metadata.tags:
-                if not DocType.from_tag(tag):
-                    features.add(tag.lstrip("#"))
-        except (OSError, UnicodeDecodeError):
-            skip_count += 1
-            logger.warning("Failed to read feature tags from %s", path.name)
-            continue
+    with corpus_read_scope(root_dir):
+        for path in scan_vault(root_dir):
+            try:
+                content = read_document_text(path, root_dir=root_dir)
+                metadata, _ = parse_vault_metadata(content)
+                for tag in metadata.tags:
+                    if not DocType.from_tag(tag):
+                        features.add(tag.lstrip("#"))
+            except (OSError, UnicodeDecodeError):
+                skip_count += 1
+                logger.warning("Failed to read feature tags from %s", path.name)
+                continue
     logger.info(
         "Feature extraction complete: found %d features, skipped %d files",
         len(features),

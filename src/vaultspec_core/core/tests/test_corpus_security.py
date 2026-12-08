@@ -422,3 +422,55 @@ def test_scoped_native_reads_preserve_long_unicode_paths(
         assert not os.get_inheritable(descriptor)
     finally:
         os.close(descriptor)
+
+
+def _pinned() -> tuple[object, object]:
+    from vaultspec_core.config.read_scope import active_config
+    from vaultspec_core.core.corpus_io import _CORPUS_ROOT
+
+    return active_config.get(), _CORPUS_ROOT.get()
+
+
+def test_scan_resolves_workspace_configuration_once(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    for index in range(12):
+        _write(root / f".vault/adr/doc-{index}.md")
+    # Every entry into the real ``get_config`` made while nothing is pinned is
+    # one full resolution; it is observed through the interpreter's own
+    # monitoring hooks, so the code under test runs unaltered.
+    code = get_config.__code__
+    monitoring = sys.monitoring
+    tool = monitoring.PROFILER_ID
+    resolutions: list[None] = []
+
+    def on_start(started: object, _offset: int) -> object:
+        if started is code and _pinned()[0] is None:
+            resolutions.append(None)
+        return None
+
+    monitoring.use_tool_id(tool, "corpus-scan-resolutions")
+    try:
+        monitoring.register_callback(tool, monitoring.events.PY_START, on_start)
+        monitoring.set_local_events(tool, code, monitoring.events.PY_START)
+        assert len(list(scan_vault(root))) == 12
+    finally:
+        monitoring.set_local_events(tool, code, 0)
+        monitoring.register_callback(tool, monitoring.events.PY_START, None)
+        monitoring.free_tool_id(tool)
+
+    assert len(resolutions) == 1
+
+
+def test_scan_leaves_no_pin_in_its_consumer(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    for index in range(3):
+        _write(root / f".vault/adr/doc-{index}.md")
+
+    seen = [_pinned() for _ in scan_vault(root)]
+    assert seen == [(None, None)] * 3
+
+    documents = iter_document_texts(root)
+    next(documents)
+    assert _pinned() == (None, None)
+    documents.close()
+    assert _pinned() == (None, None)

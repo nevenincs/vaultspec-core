@@ -56,14 +56,18 @@ def iter_document_texts(root_dir: Path):
     Yields:
         ``(path, text, has_crlf)`` tuples in scan order.
     """
+    from ...core.corpus_io import CorpusPin
     from ...core.document_io import read_document_bytes
     from ..scanner import scan_vault
 
+    # Resolved once and activated per read: a scope held across the yields
+    # would pin configuration inside the consumer's code between documents.
+    pin = CorpusPin(root_dir)
     for doc_path in scan_vault(root_dir):
         try:
-            raw_content = read_document_bytes(doc_path, root_dir=root_dir).decode(
-                "utf-8"
-            )
+            with pin.active():
+                raw = read_document_bytes(doc_path, root_dir=root_dir)
+            raw_content = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         yield doc_path, raw_content, "\r\n" in raw_content

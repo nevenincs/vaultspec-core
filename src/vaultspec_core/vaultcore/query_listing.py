@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
+from ..core.corpus_io import corpus_read_scope
 from ..core.document_io import read_document_text
 from .models import DocType
 from .parser import parse_frontmatter
@@ -134,35 +135,36 @@ def scan_all(root_dir: Path, *, doc_type: str | None = None) -> list[VaultDocume
         List of :class:`VaultDocument` instances for all readable vault
         files that pass the filter.
     """
-    docs: list[VaultDocument] = []
-    resolve_doc_type = doc_type_resolver(root_dir)
-    for doc_path in scan_vault(root_dir):
-        dt = resolve_doc_type(doc_path)
-        dt_str = dt.value if dt else "unknown"
-        if doc_type is not None and dt_str != doc_type:
-            continue
-        try:
-            content = read_document_text(doc_path, root_dir=root_dir)
-        except (OSError, UnicodeDecodeError):
-            continue
-        meta, _ = parse_frontmatter(content)
-        tags = meta.get("tags", [])
-        if isinstance(tags, str):
-            tags = [tags]
-        feature = feature_from_tags_or_meta(tags, meta, dt_str)
-        date = meta.get("date") or _parse_date_from_filename(doc_path.name)
+    with corpus_read_scope(root_dir):
+        docs: list[VaultDocument] = []
+        resolve_doc_type = doc_type_resolver(root_dir)
+        for doc_path in scan_vault(root_dir):
+            dt = resolve_doc_type(doc_path)
+            dt_str = dt.value if dt else "unknown"
+            if doc_type is not None and dt_str != doc_type:
+                continue
+            try:
+                content = read_document_text(doc_path, root_dir=root_dir)
+            except (OSError, UnicodeDecodeError):
+                continue
+            meta, _ = parse_frontmatter(content)
+            tags = meta.get("tags", [])
+            if isinstance(tags, str):
+                tags = [tags]
+            feature = feature_from_tags_or_meta(tags, meta, dt_str)
+            date = meta.get("date") or _parse_date_from_filename(doc_path.name)
 
-        docs.append(
-            VaultDocument(
-                path=doc_path,
-                name=doc_path.stem,
-                doc_type=dt_str,
-                feature=feature,
-                date=str(date) if date else None,
-                tags=tags,
+            docs.append(
+                VaultDocument(
+                    path=doc_path,
+                    name=doc_path.stem,
+                    doc_type=dt_str,
+                    feature=feature,
+                    date=str(date) if date else None,
+                    tags=tags,
+                )
             )
-        )
-    return docs
+        return docs
 
 
 def docs_from_graph(
