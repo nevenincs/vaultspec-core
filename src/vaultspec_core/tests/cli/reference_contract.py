@@ -132,9 +132,12 @@ def extract_options(help_text: str) -> set[str]:
             # Boxed layout: the option column is the first cell.
             cells = [cell.strip() for cell in line.strip("|").split("|")]
             head = cells[0] if cells else ""
-        elif raw.startswith("  ") and line.startswith("-"):
-            # Plain layout: the option column is separated from its description
-            # by a run of two or more spaces.
+        elif raw.startswith("  -"):
+            # Plain layout: an option row sits at the two-space indent and its
+            # option column is separated from its description by a run of two
+            # or more spaces. A wrapped description line is indented to the
+            # description column, so one that happens to begin with a quoted
+            # flag (``--wait').``) is not read as a row.
             head = re.split(r"\s{2,}", line, maxsplit=1)[0]
         else:
             # A wrapped description line, or the start of another help block.

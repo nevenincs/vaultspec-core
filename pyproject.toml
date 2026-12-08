@@ -16,16 +16,16 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "PyYAML>=6.0.3",
-  "anyio>=4.10",
-  "mcp>=2.0.0",
-  "networkx>=3.6",
-  "phart>=0.5.0",
-  "pydantic>=2.12.5",
-  "rich>=14.3.2",
-  "ruamel.yaml>=0.18",
-  "rustworkx>=0.18.0",
-  "typer>=0.12.0",
+  "PyYAML>=6.0.4",
+  "anyio>=4.16.0",
+  "mcp>=2.3.0",
+  "networkx>=3.7",
+  "phart>=1.1.4",
+  "pydantic>=2.14.4",
+  "rich>=15.0.0",
+  "ruamel.yaml>=0.19.1",
+  "rustworkx>=0.18.1",
+  "typer>=0.29.3",
 ]
 description = "Decision-driven harness for coding agents, and humans."
 keywords = [
@@ -54,16 +54,16 @@ version = "0.3.9"
 
   [project.optional-dependencies]
   dev = [
-    "identify>=2.0.0",
+    "identify>=2.6.20",
     "mdformat>=1.0.0",
-    "mdformat-frontmatter>=2.0.10",
+    "mdformat-frontmatter>=2.2.0",
     "mdformat-gfm>=1.0.0",
-    "mdformat-gfm-alerts>=1.0.0",
-    "pytest>=9.0.2",
-    "pytest-asyncio>=1.3.0",
+    "mdformat-gfm-alerts>=2.1.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-timeout>=2.4.0",
-    "ruff>=0.15.2",
-    "ty>=0.0.15",
+    "ruff>=0.17.6",
+    "ty>=1.3.0",
   ]
 
 [dependency-groups]
@@ -73,29 +73,29 @@ version = "0.3.9"
 # the repo talks to the rag server and needs no local torch/GPU stack.
 dev = [
   "bandit>=1.9.4",
-  "basedpyright>=1.39",
+  "basedpyright>=1.40.2",
   # Cognitive complexity - how much state a reader must hold to follow a
   # function, as distinct from the number of paths through it that ruff's
   # C90 measures. Configured from [tool.complexipy] below.
-  "complexipy>=6.2",
+  "complexipy>=9.0.0",
   "deptry>=0.25.1",
-  "identify>=2.0.0",
+  "identify>=2.6.20",
   "mdformat>=1.0.0",
-  "mdformat-frontmatter>=2.0.10",
+  "mdformat-frontmatter>=2.2.0",
   "mdformat-gfm>=1.0.0",
-  "mdformat-gfm-alerts>=1.0.0",
+  "mdformat-gfm-alerts>=2.1.0",
   # Module length and the class-shape design limits ruff has no rule for
   # (C0302, R0902, R0904, R0916). Everything else pylint would report is
   # already covered by ruff and stays disabled.
-  "pylint>=4.0",
-  "pymarkdownlnt>=0.9.0",
-  "pytest>=9.0.2",
-  "pytest-asyncio>=1.3.0",
+  "pylint>=4.1.5",
+  "pymarkdownlnt>=0.9.42",
+  "pytest>=9.2.0",
+  "pytest-asyncio>=1.5.0",
   "pytest-timeout>=2.4.0",
   "pytest-xdist>=3.8.0",
   "radon>=6.0.1",
-  "ruff>=0.15.2",
-  "ty>=0.0.15",
+  "ruff>=0.17.6",
+  "ty>=1.3.0",
   "vaultspec-rag[mcp]>=0.4.4",
   "vulture>=2.16",
 ]
@@ -148,6 +148,9 @@ addopts = [
   "--capture=sys",
 ]
 asyncio_mode = "auto"
+# Stated explicitly so a later pytest-asyncio default cannot silently narrow
+# every async fixture's event loop to function scope.
+asyncio_default_fixture_loop_scope = "fixture-scope"
 # log_cli is opt-in, not a default: every module logger streaming live into
 # every run buries the pass/fail signal in noise, and failing-test log capture
 # (pytest's own default) already surfaces diagnostics without it. Opt in with

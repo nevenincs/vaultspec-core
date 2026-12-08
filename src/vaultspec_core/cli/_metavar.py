@@ -48,21 +48,17 @@ __all__ = [
 ]
 
 
-def render_argument_metavar(
-    param: TyperArgument, ctx: ClickContext | None = None
-) -> str:
+def render_argument_metavar(param: TyperArgument) -> str:
     """Render one positional argument in the CLI's canonical metavar grammar.
 
     An explicitly declared ``metavar`` wins verbatim, bracketed only when the
     argument is optional and the declaration did not already bracket itself. An
-    inferred metavar is the argument's name uppercased. A parameter type that
-    contributes its own metavar appends it after a colon, and a non-unary
-    argument gains a trailing ellipsis.
+    inferred metavar is the argument's name uppercased, and a non-unary argument
+    gains a trailing ellipsis. The value type is not part of the token: Typer
+    reports it separately, in the help section beside the argument.
 
     Args:
         param: The Typer positional argument to render.
-        ctx: The Click context the argument is rendered under, used only to ask
-            the parameter type for its own metavar contribution.
 
     Returns:
         The metavar token as it appears in usage lines and signature snippets.
@@ -75,10 +71,6 @@ def render_argument_metavar(
     var = (param.name or "").upper()
     if not param.required:
         var = f"[{var}]"
-    if ctx is not None:
-        type_var = param.type.get_metavar(param, ctx=ctx)
-        if type_var:
-            var += f":{type_var}"
     if param.nargs != 1:
         var += "..."
     return var
@@ -94,19 +86,40 @@ class CanonicalTyperArgument(TyperArgument):
     """
 
     @override
-    def make_metavar(self, ctx: ClickContext | None = None, **_kwargs: Any) -> str:
-        """Return the canonical metavar token for this argument.
+    def get_usage_pieces(self, ctx: ClickContext) -> list[str]:
+        """Return the canonical metavar token for the ``Usage:`` line.
 
         Args:
             ctx: The Click context the argument is rendered under.
-            **_kwargs: Rendering hints Typer passes per surface (``usage``),
-                accepted and ignored so one grammar is published everywhere and
-                so the override stays compatible across Typer releases.
 
         Returns:
-            The metavar token, as :func:`render_argument_metavar` defines it.
+            The one-token list :func:`render_argument_metavar` defines.
         """
-        return render_argument_metavar(self, ctx)
+        del ctx
+        return [render_argument_metavar(self)]
+
+    @override
+    def get_help_record(self, ctx: ClickContext) -> tuple[str, str] | None:
+        """Return the ``Arguments`` help row headed by the canonical token.
+
+        Typer heads the row with its own display name; only that head is
+        replaced, so the type label, help text, and ``[required]``/default
+        annotations stay Typer's.
+
+        Args:
+            ctx: The Click context the argument is rendered under.
+
+        Returns:
+            The ``(head, help)`` pair, or ``None`` for a hidden argument.
+        """
+        record = super().get_help_record(ctx)
+        if record is None:
+            return None
+        head = render_argument_metavar(self)
+        type_str = self.display_type_rich(ctx)
+        if type_str:
+            head = f"{head} {type_str}"
+        return head, record[1]
 
 
 def _adopt_canonical_arguments(params: list[ClickParameter]) -> None:
