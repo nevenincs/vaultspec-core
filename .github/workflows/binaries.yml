@@ -201,9 +201,9 @@ jobs:
           path: dist
 
       - name: Set up just
-        uses: taiki-e/install-action@6012bba2f8e3e666a2b212f8823c06831704ce92 # just
+        uses: taiki-e/install-action@e19b5ac4618cf5678306ccf48bacec7b88322849 # just
         with:
-          tool: just@1.38.0
+          tool: just@1.59.0
 
       # The recipe, with the wheel it must bake in. The `exactly one wheel`
       # guard that used to be `wheels=(dist/*.whl)` here now lives in
