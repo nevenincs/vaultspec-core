@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.10](https://github.com/nevenincs/vaultspec-core/compare/vaultspec-core-v0.3.9...vaultspec-core-v0.3.10) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** keep the documented CLI argument grammar on Typer 0.29 and take every dependency at its current release ([775b866](https://github.com/nevenincs/vaultspec-core/commit/775b866fcc16d4616e2e887d27411c8eb471f165))
+* **sync:** stop a codex agents repair from swallowing the next managed block ([775b866](https://github.com/nevenincs/vaultspec-core/commit/775b866fcc16d4616e2e887d27411c8eb471f165))
+
+
+### Performance
+
+* **vault:** resolve workspace configuration once per corpus scan ([775b866](https://github.com/nevenincs/vaultspec-core/commit/775b866fcc16d4616e2e887d27411c8eb471f165))
+
 ## [0.3.9](https://github.com/nevenincs/vaultspec-core/compare/vaultspec-core-v0.3.8...vaultspec-core-v0.3.9) (2026-10-25)
 
 
