@@ -16,6 +16,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..core.corpus_io import corpus_read_scope
 from ..vaultcore import DocType, get_doc_type, scan_vault
 
 if TYPE_CHECKING:
@@ -63,13 +64,14 @@ def get_vault_metrics(root_dir: pathlib.Path) -> VaultSummary:
     # if we just want quick stats. But for robustness we can import list_features.
     from ..vaultcore.scanner import list_features
 
-    for path in scan_vault(root_dir):
-        total += 1
-        doc_type = get_doc_type(path, root_dir)
-        if doc_type:
-            counts[doc_type] += 1
+    with corpus_read_scope(root_dir):
+        for path in scan_vault(root_dir):
+            total += 1
+            doc_type = get_doc_type(path, root_dir)
+            if doc_type:
+                counts[doc_type] += 1
 
-    feature_count = len(list_features(root_dir))
+        feature_count = len(list_features(root_dir))
     logger.info(
         "Metrics collection complete: %d total docs, %d features", total, feature_count
     )

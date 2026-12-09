@@ -123,7 +123,7 @@ def _date_option(*path: str) -> tuple[object, ...]:
     return (
         option.opts,
         option.secondary_opts,
-        option.type,
+        option.type_descriptor.annotation,
         option.default,
         option.required,
         option.help,

@@ -32,17 +32,22 @@ _CORPUS_ROOT: ContextVar[_CorpusRoot | None] = ContextVar(
 )
 
 
-@contextmanager
-def corpus_read_scope(root_dir: Path) -> Generator[None]:
-    """Resolve corpus configuration once; keep validating every file access."""
-    from ..config.read_scope import config_read_scope
+class CorpusPin:
+    """Workspace configuration and corpus anchor, resolved once for reuse.
 
-    root = root_dir.absolute()
-    active = _CORPUS_ROOT.get()
-    if active is not None and active.root == root:
-        yield
-        return
-    with config_read_scope(root) as config:
+    :func:`corpus_read_scope` suits a block that runs to completion. A
+    generator that reads one document per item cannot hold a scope across its
+    yields: the pin would leak into the consumer's code between items. It
+    resolves a pin once instead and activates it around each item's read,
+    which costs two context-variable writes rather than a configuration
+    resolution per document.
+    """
+
+    def __init__(self, root_dir: Path) -> None:
+        from ..config import get_config
+
+        root = root_dir.absolute()
+        config = get_config(root=root)
         configured_docs = config.docs_dir
         docs = root / configured_docs
         external = os.path.isabs(configured_docs) and not docs.is_relative_to(root)
@@ -52,11 +57,33 @@ def corpus_read_scope(root_dir: Path) -> Generator[None]:
             from .windows_paths import normalise_path
 
             resolved_anchor = normalise_path(str(resolved_anchor))
-        token = _CORPUS_ROOT.set(_CorpusRoot(root, configured_docs, resolved_anchor))
+        self.root = root
+        self._config = config
+        self._corpus = _CorpusRoot(root, configured_docs, resolved_anchor)
+
+    @contextmanager
+    def active(self) -> Generator[None]:
+        """Pin this resolution for the block; every file access still validates."""
+        from ..config.read_scope import active_config
+
+        config_token = active_config.set((self.root, self._config))
+        corpus_token = _CORPUS_ROOT.set(self._corpus)
         try:
             yield
         finally:
-            _CORPUS_ROOT.reset(token)
+            _CORPUS_ROOT.reset(corpus_token)
+            active_config.reset(config_token)
+
+
+@contextmanager
+def corpus_read_scope(root_dir: Path) -> Generator[None]:
+    """Resolve corpus configuration once; keep validating every file access."""
+    active = _CORPUS_ROOT.get()
+    if active is not None and active.root == root_dir.absolute():
+        yield
+        return
+    with CorpusPin(root_dir).active():
+        yield
 
 
 def _is_redirected(info: os.stat_result) -> bool:
@@ -142,6 +169,42 @@ def corpus_path_info(
     if resolved != resolved_anchor.joinpath(*parts):
         raise UnsafeDocumentError(f"Resolved document path escapes vault: {path}")
     return resolved, info
+
+
+def verified_child_info(path: Path, root_dir: Path) -> os.stat_result:
+    """Validate a file whose parent directory this pinned scan already verified.
+
+    A full :func:`corpus_path_info` resolves every file to its final path. When
+    the parent directory was itself resolved to its exact expected spelling in
+    the same pinned scan, a file in it that is a regular entry and no link or
+    reparse point resolves to the parent's spelling plus its own name, so the
+    per-file resolution adds nothing but a handle open. The guarantee for reads
+    stays where it is enforced: :func:`open_document` revalidates every opened
+    descriptor, so a directory redirected after this check is still refused.
+
+    Outside a pinned scan this is :func:`corpus_path_info` unchanged.
+
+    Args:
+        path: A file directly inside a directory verified in this pin.
+        root_dir: Project root containing the docs directory.
+
+    Returns:
+        The file's ``lstat`` result.
+
+    Raises:
+        UnsafeDocumentError: When the file is redirected, not a regular file,
+            or lexically outside the vault.
+    """
+    _, _, expected = _corpus_location(path, root_dir)
+    if expected is None:
+        return corpus_path_info(path, root_dir)[1]
+    info = path.lstat()
+    if _is_redirected(info) or not stat.S_ISREG(info.st_mode):
+        raise UnsafeDocumentError(f"Invalid or redirected corpus entry: {path}")
+    active = _CORPUS_ROOT.get()
+    if active is not None:
+        active.observed[path.absolute()] = (info, expected)
+    return info
 
 
 def is_corpus_path(path: Path, root_dir: Path, *, directory: bool = False) -> bool:

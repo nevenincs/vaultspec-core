@@ -178,7 +178,7 @@ def _command_signature(
     parts = ["vaultspec-core", *path, "[OPTIONS]"]
     for param in command.get_params(ctx):
         if isinstance(param, TyperArgument):
-            parts.append(render_argument_metavar(param, ctx))
+            parts.append(render_argument_metavar(param))
     return " ".join(parts)
 
 
