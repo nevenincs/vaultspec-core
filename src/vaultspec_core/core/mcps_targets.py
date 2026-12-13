@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from . import types as _t
-from .enums import McpScope, McpTargetFormat, ProviderCapability, Tool
+from .enums import FileName, McpScope, McpTargetFormat, ProviderCapability, Tool
 from .exceptions import VaultSpecError
 from .types import McpTarget
 
@@ -89,6 +89,11 @@ def _codex_user_config_path() -> Path:
     return home / "config.toml"
 
 
+def _antigravity_user_config_path() -> Path:
+    """Return Antigravity's global MCP store (``~/.gemini/config/mcp_config.json``)."""
+    return Path.home() / ".gemini" / "config" / FileName.MCP_CONFIG.value
+
+
 def resolve_mcp_targets(
     provider: Tool | str = "all",
     *,
@@ -139,13 +144,17 @@ def resolve_mcp_targets(
             )
             target_format = McpTargetFormat.TOML
         elif tool is Tool.ANTIGRAVITY:
-            if resolved_scope is not McpScope.PROJECT:
+            if resolved_scope is McpScope.LOCAL:
                 raise VaultSpecError(
-                    "Antigravity MCP enrollment currently supports project scope only."
+                    "Antigravity does not define a distinct local MCP scope.",
+                    hint="Use project scope or explicitly request user scope.",
                 )
-            if cfg.mcp_config_file is None:
-                raise VaultSpecError("Antigravity MCP target is not configured.")
-            path = cfg.mcp_config_file
+            if resolved_scope is McpScope.USER:
+                path = _antigravity_user_config_path()
+            else:
+                if cfg.mcp_config_file is None:
+                    raise VaultSpecError("Antigravity MCP target is not configured.")
+                path = cfg.mcp_config_file
             target_format = McpTargetFormat.JSON
         else:
             raise VaultSpecError(

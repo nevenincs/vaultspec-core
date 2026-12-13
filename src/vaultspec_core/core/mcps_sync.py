@@ -21,6 +21,7 @@ from .mcps_definitions import collect_mcp_servers, get_mcps_src_dir, server_name
 from .mcps_native import (
     LEGACY_MANAGED_KEY,
     TOML_BLOCK_TYPE,
+    ensure_antigravity_plugin_manifest,
     json_server_map,
     managed_toml_content,
     normalized_sources,
@@ -212,6 +213,8 @@ def _sync_json_target(
     refused: set[str],
 ) -> None:
     """Reconcile a Claude or Antigravity JSON target without host-only keys."""
+    if not dry_run and (sources or target.path.exists()):
+        ensure_dir(target.path.parent)
     with target_lock(target.path, dry_run=dry_run):
         raw: dict[str, Any] = {}
         if target.path.exists():
@@ -289,8 +292,11 @@ def _sync_json_target(
                 recorded_fingerprints=recorded_fingerprints,
             ),
         )
-        if changed and not dry_run:
-            write_json_target(target.path, raw, target, root)
+        if not dry_run:
+            if changed:
+                write_json_target(target.path, raw, target, root)
+            elif servers:
+                ensure_antigravity_plugin_manifest(target)
 
 
 def _sync_toml_target(

@@ -80,9 +80,10 @@ class ToolConfig:
         workflows_dir: Directory where workflow definitions live, or ``None``
             if the tool does not support workflows.
         mcp_config_file: Path to a provider-native MCP server config file
-            (for example Antigravity's ``.agents/mcp_config.json``), or
-            ``None`` when the provider reads the shared workspace ``.mcp.json``
-            instead. Uses the same ``{"mcpServers": {...}}`` schema.
+            (for example Antigravity's
+            ``.agents/plugins/vaultspec/mcp_config.json``), or ``None`` when
+            the provider reads the shared workspace ``.mcp.json`` instead.
+            Uses the same ``{"mcpServers": {...}}`` schema.
         embed_rules: When ``True``, the provider's root ``config_file`` carries
             rule content inlined verbatim rather than ``@rules/...`` include
             references. Required for tools that do not expand include
@@ -342,7 +343,9 @@ def init_paths(layout: Any) -> WorkspaceContext:
             system_file=None,
             emit_system_rule=False,
             workflows_dir=shared_agents_root / Resource.WORKFLOWS.value,
-            mcp_config_file=shared_agents_root / FileName.MCP_CONFIG.value,
+            mcp_config_file=(
+                shared_agents_root / "plugins" / "vaultspec" / FileName.MCP_CONFIG.value
+            ),
             embed_rules=True,
             capabilities=frozenset(
                 {

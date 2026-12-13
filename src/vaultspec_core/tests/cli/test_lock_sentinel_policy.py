@@ -5,7 +5,7 @@ vaultspec locks, so the managed ``.gitignore`` block must cover the exact
 set of sentinels an install can generate.  Historically the ignore policy
 and the untracking ownership gate each hardcoded a root-level list, which
 silently missed the provider-native MCP configurations
-(``.codex/config.toml``, ``.agents/mcp_config.json``) and left their
+(``.codex/config.toml``, ``.agents/plugins/vaultspec/mcp_config.json``) and left their
 sentinels visible in ``git status``.
 
 These tests compare the sentinels a real install actually generates on
@@ -131,7 +131,7 @@ class TestGeneratedSentinelsMatchPolicy:
         entries = set(get_recommended_entries(tmp_path))
 
         assert "/.codex/config.toml.lock" in entries
-        assert "/.agents/mcp_config.json.lock" in entries
+        assert "/.agents/plugins/vaultspec/mcp_config.json.lock" in entries
 
 
 @pytest.mark.unit

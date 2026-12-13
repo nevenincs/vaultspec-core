@@ -13,7 +13,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from .enums import McpScope, Tool
+from .enums import FileName, McpScope, Tool
 from .exceptions import VaultSpecError
 from .helpers import atomic_write, ensure_dir
 from .tags import find_blocks
@@ -24,10 +24,14 @@ if TYPE_CHECKING:
 LEGACY_MANAGED_KEY = "_vaultspecManaged"
 TOML_BLOCK_TYPE = "mcps"
 _STDIO_FIELDS = frozenset({"command", "args", "env"})
+ANTIGRAVITY_PLUGIN_MANIFEST: dict[str, str] = {"name": "vaultspec"}
 
 __all__ = [
+    "ANTIGRAVITY_PLUGIN_MANIFEST",
     "LEGACY_MANAGED_KEY",
     "TOML_BLOCK_TYPE",
+    "antigravity_plugin_manifest_path",
+    "ensure_antigravity_plugin_manifest",
     "json_server_map",
     "managed_toml_content",
     "normalized_sources",
@@ -146,6 +150,56 @@ def _drop_empty_json_server_map(
         raw.pop("mcpServers", None)
 
 
+def antigravity_plugin_manifest_path(target: McpTarget) -> Path | None:
+    """Return the required ``plugin.json`` path for an Antigravity project target.
+
+    Antigravity discovers project-scoped MCP servers only inside a workspace
+    plugin directory (``.agents/plugins/<name>/``) containing both a
+    ``plugin.json`` manifest marker and ``mcp_config.json``. Global user-scope
+    servers live directly in ``~/.gemini/config/mcp_config.json`` with no
+    plugin manifest.
+    """
+    if target.provider is Tool.ANTIGRAVITY and target.scope is McpScope.PROJECT:
+        return target.path.parent / FileName.PLUGIN_MANIFEST.value
+    return None
+
+
+def ensure_antigravity_plugin_manifest(target: McpTarget) -> None:
+    """Create the default ``plugin.json`` manifest for an Antigravity plugin if absent.
+
+    Existing manifests are preserved untouched so user-added metadata or
+    ``"disabled": true`` settings survive syncs.
+    """
+    manifest = antigravity_plugin_manifest_path(target)
+    if manifest is None or manifest.exists():
+        return
+    ensure_dir(manifest.parent)
+    atomic_write(manifest, json.dumps(ANTIGRAVITY_PLUGIN_MANIFEST, indent=2) + "\n")
+
+
+def _cleanup_antigravity_plugin_manifest(target: McpTarget) -> None:
+    """Remove an unmodified default ``plugin.json`` when ``mcp_config.json`` is gone."""
+    manifest = antigravity_plugin_manifest_path(target)
+    if manifest is None or not manifest.is_file():
+        return
+    try:
+        loaded = json.loads(manifest.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return
+    if loaded != ANTIGRAVITY_PLUGIN_MANIFEST:
+        return
+    try:
+        siblings = list(manifest.parent.iterdir())
+    except OSError:
+        return
+    if any(
+        child.name != manifest.name and not child.name.endswith(".lock")
+        for child in siblings
+    ):
+        return
+    manifest.unlink(missing_ok=True)
+
+
 def write_json_target(
     path: Path, raw: dict[str, Any], target: McpTarget, root: Path
 ) -> None:
@@ -153,8 +207,10 @@ def write_json_target(
     if raw:
         ensure_dir(path.parent)
         atomic_write(path, json.dumps(raw, indent=2) + "\n")
+        ensure_antigravity_plugin_manifest(target)
     elif path.exists():
         path.unlink()
+        _cleanup_antigravity_plugin_manifest(target)
 
 
 def _toml_value(value: Any) -> str:

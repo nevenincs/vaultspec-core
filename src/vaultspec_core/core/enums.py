@@ -294,6 +294,7 @@ class FileName(StrEnum):
     SKILL = "SKILL.md"
     SYSTEM = "SYSTEM.md"
     MCP_CONFIG = "mcp_config.json"
+    PLUGIN_MANIFEST = "plugin.json"
 
 
 class DirName(StrEnum):
