@@ -1812,7 +1812,7 @@ wheels = [
 
 [[package]]
 name = "vaultspec-core"
-version = "0.3.10"
+version = "0.3.11"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
