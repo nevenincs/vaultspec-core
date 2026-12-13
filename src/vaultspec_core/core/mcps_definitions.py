@@ -22,6 +22,7 @@ from .mcps_mode import render_definition_for_sync
 from .mcps_native import (
     LEGACY_MANAGED_KEY,
     TOML_BLOCK_TYPE,
+    antigravity_plugin_manifest_path,
     json_server_map,
     managed_toml_content,
     normalized_sources,
@@ -337,6 +338,16 @@ def _evaluate_provider_target(
     managed.update(native_managed)
     if parse_warning is not None:
         target_warnings.append(parse_warning)
+    plugin_manifest = antigravity_plugin_manifest_path(target)
+    if (
+        plugin_manifest is not None
+        and target.path.exists()
+        and not plugin_manifest.exists()
+    ):
+        target_warnings.append(
+            f"Antigravity plugin manifest missing at {plugin_manifest}; "
+            "run sync to recreate it."
+        )
     managed.intersection_update(servers)
 
     configured = sorted(servers)

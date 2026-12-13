@@ -279,10 +279,11 @@ def _known_provider_paths(cfg: ToolConfig) -> list[Path]:
     """Return every path a provider's configuration legitimately places.
 
     The expected resource directories plus the config files. The
-    provider-native MCP config (e.g. Antigravity's .agents/mcp_config.json)
-    is written by mcp_sync; reading the same ToolConfig field the writer uses
-    gives the doctor and the writer one notion of what legitimately lives in
-    a provider directory, rather than a divergent hardcoded list.
+    provider-native MCP config (e.g. Antigravity's
+    .agents/plugins/vaultspec/mcp_config.json) is written by mcp_sync; reading
+    the same ToolConfig field the writer uses gives the doctor and the writer
+    one notion of what legitimately lives in a provider directory, rather than
+    a divergent hardcoded list.
     """
     candidates = (
         cfg.rules_dir,
@@ -310,7 +311,10 @@ def _has_markdown_content(content_dir: Path) -> bool:
 
 def _is_foreign_child(child: Path, known: set[Path], tool_value: str) -> bool:
     """Whether a provider-directory entry is content vaultspec does not own."""
-    if child.resolve() in known:
+    resolved = child.resolve()
+    if resolved in known:
+        return False
+    if child.is_dir() and any(path.is_relative_to(resolved) for path in known):
         return False
     if child.is_file():
         # Host-tool-native files (e.g. Claude Code's settings.local.json) are

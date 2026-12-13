@@ -1,9 +1,12 @@
 """End-to-end tests for provider-native MCP config files.
 
-Antigravity (`agy`) reads MCP servers from `.agents/mcp_config.json` using the
-same ``{"mcpServers": {...}}`` schema as the shared workspace ``.mcp.json``.
+Antigravity (`agy`) discovers project-scoped MCP servers inside a workspace
+plugin at ``.agents/plugins/vaultspec/mcp_config.json`` (paired with a
+``plugin.json`` manifest marker) using the same ``{"mcpServers": {...}}``
+schema as the shared workspace ``.mcp.json``, and global user-scope MCP servers
+at ``~/.gemini/config/mcp_config.json``.
 These tests run real install/sync/uninstall against a temporary workspace and
-assert the provider file is written, mirrors the shared server set, tracks
+assert the provider plugin is written, mirrors the shared server set, tracks
 ownership, and preserves user-added entries.
 """
 
@@ -87,7 +90,7 @@ class TestMcpModeRendering:
     def test_provider_native_config_matches_mode(self, tmp_path: Path) -> None:
         """The provider-native MCP config renders the same mode as .mcp.json."""
         WorkspaceFactory(tmp_path).install("all", mode=InstallMode.TOOL)
-        agy = tmp_path / ".agents" / "mcp_config.json"
+        agy = tmp_path / ".agents" / "plugins" / "vaultspec" / "mcp_config.json"
         assert _servers(agy)["vaultspec-core"] == _TOOL_LAUNCH
 
     def test_absent_declaration_renders_dependency_on_sync(
@@ -109,13 +112,25 @@ class TestMcpModeRendering:
 
 
 class TestAgyMcpConfig:
-    def test_install_writes_agents_mcp_config_mirroring_root(
+    @staticmethod
+    def _agy_plugin_dir(root: Path) -> Path:
+        return root / ".agents" / "plugins" / "vaultspec"
+
+    def test_install_writes_agents_plugin_mcp_config_and_manifest(
         self, tmp_path: Path
     ) -> None:
         WorkspaceFactory(tmp_path).install("all")
-        agy = tmp_path / ".agents" / "mcp_config.json"
+        plugin_dir = self._agy_plugin_dir(tmp_path)
+        agy = plugin_dir / "mcp_config.json"
+        manifest = plugin_dir / "plugin.json"
         root = tmp_path / ".mcp.json"
-        assert agy.exists(), ".agents/mcp_config.json was not written for agy"
+        assert agy.exists(), (
+            ".agents/plugins/vaultspec/mcp_config.json was not written for agy"
+        )
+        assert manifest.exists(), (
+            ".agents/plugins/vaultspec/plugin.json was not written for agy"
+        )
+        assert json.loads(manifest.read_text(encoding="utf-8")) == {"name": "vaultspec"}
         # agy reads the same schema; the managed server set must match .mcp.json.
         assert _servers(agy) == _servers(root)
         assert "vaultspec-core" in _servers(agy)
@@ -124,38 +139,117 @@ class TestAgyMcpConfig:
         self, tmp_path: Path
     ) -> None:
         WorkspaceFactory(tmp_path).install("all")
-        raw = json.loads(
-            (tmp_path / ".agents" / "mcp_config.json").read_text(encoding="utf-8")
-        )
+        agy = self._agy_plugin_dir(tmp_path) / "mcp_config.json"
+        raw = json.loads(agy.read_text(encoding="utf-8"))
         assert "mcpServers" in raw
         assert "_vaultspecManaged" not in raw
         ownership = json.loads(
             host_ownership_path(tmp_path, McpScope.PROJECT).read_text(encoding="utf-8")
         )
-        target = (tmp_path / ".agents" / "mcp_config.json").resolve()
+        target = agy.resolve()
         managed = ownership["targets"][f"antigravity:project:{target}"]["managed"]
         assert "vaultspec-core" in managed
 
     def test_not_written_when_antigravity_not_installed(self, tmp_path: Path) -> None:
         WorkspaceFactory(tmp_path).install("claude")
-        assert not (tmp_path / ".agents" / "mcp_config.json").exists()
+        assert not (self._agy_plugin_dir(tmp_path) / "mcp_config.json").exists()
+        assert not (self._agy_plugin_dir(tmp_path) / "plugin.json").exists()
 
-    def test_uninstall_removes_managed_entry(self, tmp_path: Path) -> None:
+    def test_uninstall_removes_managed_entry_and_default_manifest(
+        self, tmp_path: Path
+    ) -> None:
         factory = WorkspaceFactory(tmp_path).install("all")
-        agy = tmp_path / ".agents" / "mcp_config.json"
+        plugin_dir = self._agy_plugin_dir(tmp_path)
+        agy = plugin_dir / "mcp_config.json"
         assert "vaultspec-core" in _servers(agy)
         factory.uninstall("all")
         if agy.exists():
             assert "vaultspec-core" not in _servers(agy)
+        assert not (plugin_dir / "plugin.json").exists()
 
-    def test_sync_preserves_user_added_agy_server(self, tmp_path: Path) -> None:
+    def test_sync_preserves_user_added_agy_server_and_custom_manifest(
+        self, tmp_path: Path
+    ) -> None:
         factory = WorkspaceFactory(tmp_path).install("all")
-        agy = tmp_path / ".agents" / "mcp_config.json"
+        plugin_dir = self._agy_plugin_dir(tmp_path)
+        agy = plugin_dir / "mcp_config.json"
+        manifest = plugin_dir / "plugin.json"
         raw = json.loads(agy.read_text(encoding="utf-8"))
         raw["mcpServers"]["user-server"] = {"command": "node", "args": ["x.js"]}
         agy.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+        manifest.write_text(
+            json.dumps({"name": "vaultspec", "author": "team"}, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
         factory.sync("all")
         servers = _servers(agy)
         assert "user-server" in servers, "user-added agy MCP server was dropped"
         assert "vaultspec-core" in servers
+        assert json.loads(manifest.read_text(encoding="utf-8")) == {
+            "name": "vaultspec",
+            "author": "team",
+        }
+
+    def test_sync_recreates_missing_plugin_manifest_when_config_unchanged(
+        self, tmp_path: Path
+    ) -> None:
+        factory = WorkspaceFactory(tmp_path).install("all")
+        manifest = self._agy_plugin_dir(tmp_path) / "plugin.json"
+        manifest.unlink()
+        assert not manifest.exists()
+
+        factory.sync("antigravity")
+        assert manifest.exists()
+        assert json.loads(manifest.read_text(encoding="utf-8")) == {"name": "vaultspec"}
+
+    def test_user_scope_targets_global_gemini_config_without_plugin_manifest(
+        self, tmp_path: Path
+    ) -> None:
+        import os
+        import subprocess
+        import sys
+
+        from vaultspec_core.core.enums import Tool
+        from vaultspec_core.core.exceptions import VaultSpecError
+        from vaultspec_core.core.mcps import resolve_mcp_targets
+
+        user_home = tmp_path / "user-home"
+        user_home.mkdir()
+        WorkspaceFactory(tmp_path).install("antigravity")
+
+        with pytest.raises(VaultSpecError, match="local MCP scope"):
+            resolve_mcp_targets(
+                Tool.ANTIGRAVITY, scope=McpScope.LOCAL, target_dir=tmp_path
+            )
+
+        env = os.environ.copy()
+        env["HOME"] = str(user_home)
+        env["USERPROFILE"] = str(user_home)
+        script = (
+            "from pathlib import Path\n"
+            "from vaultspec_core.core.enums import McpScope, Tool\n"
+            "from vaultspec_core.core.mcps import resolve_mcp_targets\n"
+            "from vaultspec_core.testing.mcp_consent import approved_mcp_sync\n"
+            f"root = Path({str(tmp_path)!r})\n"
+            "targets = resolve_mcp_targets("
+            "Tool.ANTIGRAVITY, scope=McpScope.USER, target_dir=root)\n"
+            "assert len(targets) == 1\n"
+            "print(targets[0].path)\n"
+            "res = approved_mcp_sync("
+            "provider=Tool.ANTIGRAVITY, scope=McpScope.USER, target_dir=root)\n"
+            "assert res.added == 1, res\n"
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        )
+        expected = user_home / ".gemini" / "config" / "mcp_config.json"
+        assert completed.stdout.strip() == str(expected)
+        assert expected.exists()
+        assert "vaultspec-core" in _servers(expected)
+        assert not (expected.parent / "plugin.json").exists()

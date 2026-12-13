@@ -1278,7 +1278,9 @@ def _native_servers(path: Path, provider: str) -> dict[str, dict[str, object]]:
         return raw["mcpServers"]
     if provider == "antigravity":
         raw = json.loads(
-            (path / ".agents" / "mcp_config.json").read_text(encoding="utf-8")
+            (path / ".agents" / "plugins" / "vaultspec" / "mcp_config.json").read_text(
+                encoding="utf-8"
+            )
         )
         return raw["mcpServers"]
     raw = tomllib.loads((path / ".codex" / "config.toml").read_text(encoding="utf-8"))

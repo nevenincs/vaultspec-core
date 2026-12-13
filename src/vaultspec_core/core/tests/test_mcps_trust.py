@@ -37,6 +37,8 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]
         json.dumps({"command": "node", "args": ["server.js"], "env": {"A": "1"}}),
         encoding="utf-8",
     )
+    monkeypatch.setenv("HOME", str(tmp_path / "user-home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "user-home"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude-home"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
     _init_context(root)
@@ -85,10 +87,6 @@ def test_enrollment_requires_exact_grant(
     workspace: Path, provider: Tool, scope: McpScope, force: bool
 ) -> None:
     result = mcp_sync(provider=provider, scope=scope, force=force)
-    if provider is Tool.ANTIGRAVITY and scope is McpScope.USER:
-        assert result.errored == 1
-        assert native(workspace, Tool.ANTIGRAVITY, McpScope.PROJECT) == {}
-        return
     assert result.skipped == 1
     assert result.added == result.updated == 0
     assert "not approved" in result.warnings[0]

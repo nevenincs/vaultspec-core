@@ -195,7 +195,7 @@ dev/statistics/out/
 .vaultspec/_snapshots/
 .vaultspec/mcp-ownership.json
 .vaultspec/providers.json
-/.agents/mcp_config.json.lock
+/.agents/plugins/vaultspec/mcp_config.json.lock
 /.codex/config.toml.lock
 /.gitignore.lock
 /.mcp.json.lock
