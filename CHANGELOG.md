@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.11](https://github.com/nevenincs/vaultspec-core/compare/vaultspec-core-v0.3.10...vaultspec-core-v0.3.11) (2026-12-13)
+
+
+### Bug Fixes
+
+* **mcps:** write Antigravity MCP config as a workspace plugin and support user scope ([#624](https://github.com/nevenincs/vaultspec-core/issues/624)) ([bff3a95](https://github.com/nevenincs/vaultspec-core/commit/bff3a95f9f4339dd29af7b4065cd856d49605b07))
+
 ## [0.3.10](https://github.com/nevenincs/vaultspec-core/compare/vaultspec-core-v0.3.9...vaultspec-core-v0.3.10) (2026-12-09)
 
 
